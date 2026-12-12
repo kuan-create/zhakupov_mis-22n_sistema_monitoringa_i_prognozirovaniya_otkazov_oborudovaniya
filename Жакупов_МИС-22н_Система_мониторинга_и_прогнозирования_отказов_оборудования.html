@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Система мониторинга и прогнозирования отказов оборудования</title>
+<style>
+:root{--bg:#dfe4e7;--panel:#f7f9fa;--ink:#17242e;--mute:#566772;--line:#b9c4cb;--blue:#1c5d99;--g:#1f8a4d;--y:#e5a400;--r:#c9342a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#111a21;--panel:#1a2630;--ink:#e6edf1;--mute:#9badb9;--line:#34454f;--blue:#3d86c6;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Bahnschrift,"Segoe UI",system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:16px}
+h1{font-size:28px;line-height:1.2;margin:0}
+h2{font-size:18px;margin:0 0 8px}
+.sub{color:var(--mute);margin:2px 0 14px}
+nav,.row{display:flex;flex-wrap:wrap;gap:8px}
+button,select{font:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+nav button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:12px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 12px}
+#level{font-size:26px;text-align:center;padding:12px;border-radius:6px;color:#fff;background:var(--g);margin-bottom:10px}
+#level.w{background:var(--y);color:#17242e}
+#level.d{background:var(--r)}
+canvas{width:100%;display:block;margin-bottom:8px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.scroll{overflow-x:auto}
+label{display:block;margin-bottom:8px}
+input[type=range]{width:100%}
+ul{height:200px;overflow:auto;margin:0;padding:0;list-style:none;font-size:14px}
+.flow{display:grid;gap:4px;text-align:center;max-width:440px;margin:auto}
+.flow div{border:2px solid var(--blue);border-radius:6px;padding:8px}
+p{max-width:75ch}
+section{display:none}
+section.on{display:block}
+</style>
+</head>
+<body>
+<main>
+<h1>Система мониторинга и прогнозирования отказов оборудования</h1>
+<p class="sub">Проект 3 (тема 10). Насосный агрегат. Выполнил: студент группы МИС-22н Жакупов Куаныш Токсанович.</p>
+<nav>
+<button class="on" data-t="sim">Мониторинг</button>
+<button data-t="res">Анализ результатов</button>
+<button data-t="doc">О проекте</button>
+</nav>
+
+<section id="sim" class="on">
+<div class="box"><div id="level"></div>
+<div class="row"><button id="pause">Пауза</button><button id="power">Остановить агрегат</button><button id="fix">Обслуживание выполнено</button></div></div>
+<div class="grid">
+<div class="box"><h2>Датчики и анализ контроллера</h2><div class="scroll"><table id="sens"></table></div></div>
+<div class="box"><h2>Исполнительные устройства</h2><table id="act"></table>
+<label><input type="checkbox" id="sound"> Звуковая сигнализация</label></div>
+<div class="box"><h2>Имитационная модель</h2>
+<label>Дефект <select id="type"><option value="0">Исправный агрегат</option><option value="1" selected>Износ подшипника</option><option value="2">Разбалансировка ротора</option><option value="3">Перегрузка по току</option></select></label>
+<label>Момент появления дефекта: <b></b> ч<input type="range" id="onset" min="0" max="72" value="12"></label>
+<label>Скорость износа: <b></b> мм/с за час<input type="range" id="rate" min="0.02" max="0.3" step="0.01" value="0.07"></label>
+<label>Уровень шума: <b></b>×<input type="range" id="noise" min="0" max="3" step="0.1" value="1"></label>
+<label>Ускорение: <b></b> мин модели в секунду<input type="range" id="speed" min="10" max="600" step="10" value="120"></label></div>
+<div class="box"><h2>Журнал событий и уведомлений</h2><ul id="log"></ul></div>
+</div>
+<div class="box"><h2>Графики</h2>
+<canvas id="c0" width="1000" height="220"></canvas><canvas id="c1" width="1000" height="160"></canvas><canvas id="c2" width="1000" height="160"></canvas>
+<p>Жёлтая линия — порог предупреждения, красная — опасный уровень. Точки графика — средние за 10 минут.</p></div>
+</section>
+
+<section id="res">
+<div class="box"><h2>Подбор порога предупреждения по вибрации</h2>
+<p>Модель проверяет алгоритм на 30 агрегатах с развивающимся дефектом и 30 исправных, по 7 суток на каждый. Дефект, скорость износа и начальная вибрация выбираются случайно, шум берётся из настроек.</p>
+<button id="cmp">Провести испытания</button><div class="scroll"><table id="cmpT"></table></div><p id="concl"></p></div>
+<div class="box"><h2>Текущий прогон</h2><table id="met"></table></div>
+</section>
+
+<section id="doc">
+<div class="box"><h2>Объект наблюдения</h2><p>Центробежный насос с электродвигателем. Основные причины отказов: износ подшипников, разбалансировка ротора и перегрузка по току. Дефекты развиваются постепенно и заранее проявляются ростом вибрации, температуры и тока.</p></div>
+<div class="box"><h2>Схема взаимодействия компонентов</h2><div class="flow"><div>Насосный агрегат</div>↓<div>Датчики: вибрация, температура, ток, обороты</div>↓<div>Контроллер: усреднение, тренд, уровень, прогноз t = (Xпред − Xтек) / k</div>↓<div>Сигнализация, уведомление, заявка на ТО, реле отключения</div><div>Имитационная модель проверяет алгоритм на искусственных сценариях износа</div></div></div>
+<div class="box"><h2>Алгоритмы управления</h2>
+<ol>
+<li>Вибрация выше 4,5 мм/с в десяти замерах подряд — предупреждение и запись в журнал. Выше 7,1 мм/с — отключение двигателя.</li>
+<li>По 50 точкам тренда определяется скорость роста и время t. Если t меньше 72 ч, создаётся заявка на обслуживание.</li>
+<li>Температура выше 85 °C или ток выше номинального более чем на 15 % дольше 5 минут — сигнализация и уведомление.</li>
+</ol>
+<p>Допущения модели: номинальный ток 30 А; замеры первых 5 минут после пуска исключаются; скользящее среднее — по 5 замерам; точка тренда — среднее за 30 минут (по 50 одиночным замерам шум даёт ложные прогнозы); отключение по усреднённым значениям: вибрация 7,1 мм/с, температура 95 °C, ток 39 А; отказом считается 9 мм/с, 100 °C или 40,5 А без учёта шума.</p></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const NAMES=['Виброскорость, мм/с','Температура, °C','Ток, А'];
+const WARN=[4.5,85,34.5],DANGER=[7.1,95,39],FAIL=[9,100,40.5];
+const DEF=[null,[1,6,.3],[1.2,2,.2],[.3,5,2]];
+const P={type:1,onset:12,rate:.07,noise:1,speed:120};
+function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+function slope(y){const n=y.length,mx=(n-1)/2,my=avg(y);let a=0,b=0;y.forEach((v,i)=>{a+=(i-mx)*(v-my);b+=(i-mx)**2});return a/b}
+
+// модель агрегата и контроллер; один шаг = 1 минута
+function make(seed,cfg,quiet){
+ return{r:rng(seed),cfg,quiet,warn:WARN[0],t:0,on:true,since:0,win:[[],[],[]],trend:[[],[],[]],buf:[[],[],[]],val:null,mean:[0,0,0],k:[0,0,0],left:[null,null,null],
+ cnt:0,over:0,level:0,warned:false,hot:false,request:false,trip:false,first:null,failAt:null,falseN:0,n:0,hist:[],h:[[],[],[]],log:[],beep:false};
+}
+function note(S,s){if(S.quiet)return;S.log.unshift(`${Math.floor(S.t/1440)+1} сут ${String(Math.floor(S.t/60)%24).padStart(2,'0')}:${String(S.t%60).padStart(2,'0')} ${s}`);S.log.length=Math.min(S.log.length,60)}
+function gauss(r){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283*r())}
+function truth(S){const c=S.cfg,d=c.type?c.rate*Math.max(0,S.t/60-c.onset):0,m=DEF[c.type]||[0,0,0];return[(c.base||2.2)+d*m[0],62+d*m[1],30+d*m[2]]}
+function alarmEvent(S,text){
+ if(S.first===null)S.first=S.t;
+ if(!S.cfg.type||S.t<S.cfg.onset*60)S.falseN++;
+ note(S,text);S.beep=true;
+}
+function step(S){
+ S.t++;
+ const tv=truth(S);
+ if(S.failAt===null&&tv.some((v,i)=>v>=FAIL[i]))S.failAt=S.t;
+ if(!S.on)return;
+ S.since++;
+ const n=S.cfg.noise,start=S.since<=5;
+ // ток снимается каждые 10 с, за минуту берётся среднее шести замеров
+ const x=[tv[0]+gauss(S.r)*.25*n+(S.r()<.005*n?3:0),tv[1]+gauss(S.r)*.8*n,avg([0,0,0,0,0,0].map(()=>tv[2]+gauss(S.r)*.6*n))];
+ if(start){x[0]+=3;x[2]+=12}
+ S.val=x;S.rpm=2950-(x[2]-30)*4+gauss(S.r)*5*n;
+ if(start)return;
+ S.n++;
+ x.forEach((v,i)=>{
+  const w=S.win[i];w.push(v);if(w.length>5)w.shift();S.mean[i]=avg(w);
+  const b=S.buf[i];b.push(v);
+  if(b.length>=30){const tr=S.trend[i];tr.push(avg(b));if(tr.length>50)tr.shift();S.buf[i]=[];
+   if(tr.length>=10){S.k[i]=slope(tr)*2;S.left[i]=S.k[i]>.001*(i?20:1)?Math.max(0,(DANGER[i]-S.mean[i])/S.k[i]):null}}
+  if(!S.quiet){S.h[i].push(v);if(S.h[i].length>=10){S.hist[i]=S.hist[i]||[];S.hist[i].push(avg(S.h[i]));if(S.hist[i].length>1000)S.hist[i].shift();S.h[i]=[]}}
+ });
+ S.cnt=x[0]>S.warn?S.cnt+1:0;
+ if(S.cnt>=10&&!S.warned){S.warned=true;alarmEvent(S,`Предупреждение: вибрация выше ${S.warn} мм/с в 10 замерах подряд. Оператору отправлено уведомление`)}
+ if(S.cnt===0&&S.mean[0]<S.warn-.5)S.warned=false;
+ const bad=S.mean[1]>WARN[1]||S.mean[2]>WARN[2];
+ S.over=bad?S.over+1:0;
+ if(S.over>5&&!S.hot){S.hot=true;alarmEvent(S,'Сигнализация: температура или ток выше нормы дольше 5 минут. Уведомлён оператор')}
+ if(!bad)S.hot=false;
+ if(!S.request&&S.left[0]!==null&&S.left[0]<72&&S.mean[0]>2.8){S.request=true;alarmEvent(S,`Заявка на ТО создана, механик уведомлён. До предела по вибрации около ${S.left[0].toFixed(0)} ч`)}
+ const danger=S.win[0].length===5&&S.mean.some((v,i)=>v>DANGER[i]);
+ if(danger){S.trip=true;S.on=false;alarmEvent(S,'Опасный уровень: реле отключило двигатель')}
+ S.level=danger?2:S.warned||S.hot||S.request?1:0;
+}
+
+let S=make(5,P),paused=false,audio;
+const rows=a=>a.map(r=>'<tr>'+r.map(v=>`<td>${v}</td>`).join('')+'</tr>').join('');
+function chart(i){
+ const cv=$('c'+i),c=cv.getContext('2d'),h=cv.height,d=S.hist[i]||[];
+ const lo=[0,40,20][i],hi=[10,110,45][i],Y=v=>h-10-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*(h-34);
+ c.clearRect(0,0,1000,h);c.font='15px sans-serif';c.fillStyle='#7e909c';c.fillText(NAMES[i],4,15);
+ [[i?WARN[i]:S.warn,'#e5a400'],[DANGER[i],'#c9342a']].forEach(([v,col])=>{c.fillStyle=col;c.fillRect(0,Y(v),1000,2);c.fillText(v,965,Y(v)-4)});
+ c.strokeStyle='#3d86c6';c.lineWidth=2;c.beginPath();const sx=1000/Math.max(144,d.length);d.forEach((v,j)=>c[j?'lineTo':'moveTo'](j*sx,Y(v)));c.stroke();
+}
+function ui(){
+ const l=$('level');l.className=['','w','d'][S.level];
+ l.textContent=S.trip?'Опасно: двигатель отключён':!S.on?'Агрегат остановлен':['Норма','Предупреждение'][S.level]||'Опасно';
+ $('sens').innerHTML='<tr><th>Параметр</th><th>Замер</th><th>Среднее</th><th>Тренд за час</th><th>До предела</th></tr>'+rows(NAMES.map((n,i)=>[n,S.val&&S.on?S.val[i].toFixed(1):'—',S.mean[i]?S.mean[i].toFixed(1):'—',S.trend[i].length>=10?S.k[i].toFixed(3):'сбор данных',S.left[i]===null?'—':S.left[i].toFixed(0)+' ч']))+rows([['Обороты, об/мин',S.on&&S.rpm?S.rpm.toFixed(0):'0',S.on&&S.since<=5?'пуск, замеры исключены':'','','']]);
+ $('act').innerHTML=rows([['Световая сигнализация',['зелёный','жёлтый','красный'][S.level]],['Уведомление оператора и механика',S.level?'отправлено':'нет'],['Заявка на обслуживание',S.request?'создана':'нет'],['Реле аварийного отключения',S.trip?'сработало':'замкнуто']]);
+ $('log').innerHTML=S.log.map(s=>`<li>${s}</li>`).join('');
+ $('power').textContent=S.on?'Остановить агрегат':'Пустить агрегат';
+ $('met').innerHTML=rows([['Модельное время, ч',(S.t/60).toFixed(0)],['Замеров вибрации',S.n],['Первое предупреждение, ч',S.first===null?'—':(S.first/60).toFixed(1)],['Ложных тревог',S.falseN],['Отказ без защиты наступил бы, ч',S.failAt===null?'пока не наступил':(S.failAt/60).toFixed(1)]]);
+ [0,1,2].forEach(chart);
+ if(S.beep){S.beep=false;if($('sound').checked&&audio){const o=audio.createOscillator(),g=audio.createGain();g.gain.value=.1;o.frequency.value=S.trip?900:600;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.4)}}
+}
+function trial(warn){
+ let found=0,fa=0,n=0,lead=0;const pick=rng(99);
+ for(let i=0;i<60;i++){
+  const cfg={type:i<30?1+(pick()*3|0):0,onset:12+pick()*36,rate:.05+pick()*.15,noise:P.noise,base:1.8+pick()*1.4};
+  const M=make(1000+i,cfg,true);M.warn=warn;let first=null;
+  for(let t=0;t<10080;t++){
+   step(M);
+   if(first===null&&cfg.type&&M.t>=cfg.onset*60&&(M.warned||M.hot||M.request))first=M.t;
+   if(M.trip){if(cfg.type&&M.t>=cfg.onset*60)break;M.trip=false;M.on=true;M.since=0;M.win=[[],[],[]]}
+  }
+  fa+=M.falseN;n+=M.n;
+  if(cfg.type){while(M.failAt===null&&M.t<30000){M.t++;if(truth(M).some((v,j)=>v>=FAIL[j]))M.failAt=M.t}
+   if(first!==null&&first<M.failAt){found++;lead+=(M.failAt-first)/60}}
+ }
+ return{share:found/30*100,fa:fa/n*1000,lead:found?lead/found:0};
+}
+$('cmp').onclick=()=>{
+ const th=[2.8,4.5,6.5],res=th.map(trial);
+ $('cmpT').innerHTML='<tr><th>Показатель</th>'+th.map(v=>`<th>Порог ${v} мм/с</th>`).join('')+'</tr>'+rows([['Доля обнаруженных отказов, %',...res.map(r=>r.share.toFixed(0))],['Ложных тревог на 1000 замеров',...res.map(r=>r.fa.toFixed(3))],['Заблаговременность, ч',...res.map(r=>r.lead.toFixed(1))]]);
+ const b=res.map((r,i)=>[r.share-r.fa*200+r.lead*.3,i]).sort((a,b)=>b[0]-a[0])[0][1];
+ $('concl').textContent=`Вывод: лучший компромисс между обнаружением, ложными тревогами и запасом времени даёт порог ${th[b]} мм/с. Низкий порог повышает число ложных тревог, высокий сокращает время на ремонт.`;
+};
+const reset=()=>{S=make(Date.now()|0,P)};
+['onset','rate','noise','speed'].forEach(k=>{const e=$(k),out=e.parentNode.querySelector('b');(e.oninput=()=>{P[k]=+e.value;out.textContent=e.value})()});
+$('type').onchange=e=>{P.type=+e.target.value;reset()};
+$('fix').onclick=()=>{reset();note(S,'Обслуживание выполнено, дефект устранён, агрегат пущен')};
+$('power').onclick=()=>{
+ if(S.trip){note(S,'Пуск запрещён: сначала выполните обслуживание');return}
+ S.on=!S.on;if(S.on){S.since=0;S.win=[[],[],[]]}note(S,S.on?'Пуск агрегата':'Агрегат остановлен оператором');
+};
+$('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Продолжить':'Пауза'};
+$('sound').onchange=()=>{audio=audio||new AudioContext()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>document.querySelectorAll('nav button,section').forEach(e=>e.classList.toggle('on',e===b||e.id===b.dataset.t)));
+let prev=performance.now(),acc=0,u=0;
+function loop(now){
+ const d=Math.min((now-prev)/1000,.1);prev=now;
+ if(!paused){acc+=d*P.speed;while(acc>=1){step(S);acc--}}
+ if((u+=d)>.2){u=0;ui()}
+ requestAnimationFrame(loop);
+}
+ui();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
